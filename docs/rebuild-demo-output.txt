@@ -1,0 +1,48 @@
+== [0/3] 首次启动（空库）并生成 3 份副本 ==
+== 启动 server[fresh] ==
+空库直接生成 OK： [1, 2, 3]
+== [1/3] 损坏注册表并带扫描延时重启（制造扫描卡住窗口） ==
+== 启动 server[rebuild] ==
+重建窗口已建立：{"state": "rebuilding", "ready": false, "rebuild_scanned": 0, "rebuild_total": 3, "rebuild_error": null}
+半成品 registry.json.tmp 已被清理 ✓
+
+=== 场景 E：registry.json 损坏 -> 后台重建窗口内的访问规则 ===
+  [PASS] E1 服务启动即可用（healthz 200）且 registry=rebuilding — {"state": "rebuilding", "ready": false, "rebuild_scanned": 0, "rebuild_total": 3, "rebuild_error": null}
+  [PASS] E2 重建进度已登记全部待扫盘 — total=3
+  [PASS] E3 重建中 GET /copies 返回 503 REGISTRY_REBUILDING — HTTP 503
+  [PASS] E4 503 响应携带扫描进度与 Retry-After — {"rebuild_scanned": 0, "rebuild_total": 3}
+  [PASS] E5 重建中 POST /copies 返回 503（不能按半份清单算名额） — HTTP 503
+  [PASS] E6 重建中按需取副本 #3 详情成功（只扫请求的盘） — HTTP 200 {"copy_no":3,"batch_id":"recovered-from-disk","filename":"copy-0003.raw","created_at":"2026-12-06T23:33:00Z","source_table":"primary","mode":"recovered","size_b
+  [PASS] E7 按需记录标记为 recovered-from-disk — recovered-from-disk
+  [PASS] E8 重建中 /range 读磁盘 GUID@568 成功且与按需元数据一致 — 586E1BB8-71B9-4FBD-85D7-4034E8C584F6 vs 586E1BB8-71B9-4FBD-85D7-4034E8C584F6
+  [PASS] E9 重建中 /range 读 PARTUUID 成功且与元数据一致 — D38666C9-1F26-470F-A0DE-A7E5EDFA1AF4
+  [PASS] E10 重建中整盘下载成功且长度正确 — 33554432 vs 33554432
+  [PASS] E11 重建中 GPT 自检可用且通过
+  [PASS] E12 重建中不存在的副本号返回 404（而非 503） — HTTP 404
+
+=== 场景 F：完整注册表保存后按完整清单计算名额与编号 ===
+  [PASS] F1 全量扫描完成 registry=ready — {"state": "ready", "ready": true, "rebuild_scanned": 3, "rebuild_total": 3, "rebuild_error": null}
+  [PASS] F2 完整清单恢复且数量等于镜像数 — count=3
+  [PASS] F3 下一副本号按完整清单接续为 4 — HTTP 201 {"batch_id":"batch-fb83adaa7587","count":1,"note":null,"source_adjudication":{"decision":"generate","source_table":"primary","mode":"both-consistent","message":
+  [PASS] F4 剩余名额按完整清单计算，超额申请被 400 拒绝且提示剩余名额 — 副本总数将超过上限 5（现有 4，本次申请 5，剩余名额 1）
+
+================ 重建实测汇总 ================
+检查项 16 个：通过 16，失败 0
+全部通过 ✅
+== [2/3] 再次损坏注册表，扫描进行中杀进程（模拟重建中断） ==
+== 启动 server[interrupted] ==
+/workspace/scripts/run_rebuild_demo.sh: line 136:  2824 Killed                  ( cd "$REPO_ROOT"; export MASTER_RAW_PATH="$REPO_ROOT/data/sample-master.raw" COPY_STORE_DIR="$STORE" MAX_RANGE_BYTES=67108864 MAX_BATCH=16 MAX_TOTAL_COPIES="$MAX_TOTAL" REBUILD_SCAN_DELAY="$SCAN_DELAY"; exec "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT" > "$WORK/server-$name.log" 2>&1 )
+中断确认：registry.json 仍是损坏文本，完整清单未落盘 ✓
+半份扫描清单仅存在于已退出进程的内存中 ✓
+== [3/3] 中断后再启动：先取单盘，完整重建后编号接续 ==
+== 启动 server[restarted] ==
+重启后重建中：GET /copies -> 503 ✓ 0 / 4
+重启后重建中：POST /copies -> 503 ✓
+重启后重建中：按需取副本 #1 -> 200 ✓ disk_guid= D714CF83-DFDF-4E9D-81E9-B2F94A999334
+重启后重建中：按需取副本 #3 -> 200 ✓
+不存在副本号 -> 404 ✓
+完整注册表恢复：copies= 4  next_copy_no= 5
+重建后新副本编号按完整清单接续：# 5
+整库列表恢复，总数= 5
+
+================ 重建实测全部通过 ✅ ================

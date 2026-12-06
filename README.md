@@ -72,11 +72,58 @@ bash run_local.sh                              # 监听 0.0.0.0:8000
 | `MAX_RANGE_BYTES` | `67108864` | 单次分段读取最大字节数 |
 | `MAX_BATCH` | `16` | 单次 POST 最多生成份数 |
 | `MAX_TOTAL_COPIES` | `100` | 副本总数上限 |
+| `REBUILD_SCAN_DELAY` | `0` | registry 丢失/损坏后，后台逐盘重建时每盘扫描前的等待秒数（仅用于演示重建窗口，生产保持 0） |
 | `HOST` / `PORT` | `0.0.0.0` / `8000` | 监听地址 |
 
 ---
 
-## 3. 主备 GPT 裁决规则（核心）
+## 3. registry.json 丢失/损坏的灾备语义（核心）
+
+服务启动时先尝试把 `registry.json` 作为**完整注册表**加载；文件缺失或 JSON/结构无法解析时，
+不阻塞启动，而是进入后台逐盘重建（与原扫盘相同的规则：按 `copy-NNNN.raw` 文件名取副本号、
+重新解析 GPT 主备表、以有效表为源恢复元数据）。注册表有三种状态，可在
+`GET /healthz` 的 `registry` 字段查看：
+
+| 状态 | 含义 |
+| --- | --- |
+| `ready` | 完整注册表可用（空库且目录下没有任何镜像时直接 ready，**无需扫盘即可生成首份副本**） |
+| `rebuilding` | 后台守护线程正在逐盘扫描；重建期间绝不写注册表，扫到一半的清单只存在于内存 |
+| `failed` | 扫描线程异常中断；单盘按需取数仍可用，整库操作继续 503，重启后重新扫描 |
+
+重建期间的访问规则：
+
+| 请求 | 重建期间行为 |
+| --- | --- |
+| `GET /api/v1/copies/{n}`（详情） | **按需只扫描请求的那一块盘**，另一块盘还在检查也能立即取到；结果缓存，后台扫到同盘时复用 |
+| `GET /api/v1/copies/{n}/partitions`、`/verify`、`/range`、`/download` | 同上，均按单盘按需扫描提供服务 |
+| `GET /api/v1/copies`（整库列表） | 返回 **503 `REGISTRY_REBUILDING`**（带扫描进度与 `Retry-After: 1`） |
+| `POST /api/v1/copies`（批量生成） | 返回 **503**：剩余名额与下一个副本号只能按完整清单计算，不能按半份清单放行 |
+
+全部盘扫描完成后，完整清单经 `registry.json.tmp` **原子替换**为 `registry.json`，
+状态翻转为 `ready`；此后剩余名额 = `MAX_TOTAL_COPIES - 完整清单数量`，
+下一个副本号 = 完整清单最大号 + 1（重建中生成的恢复记录不会让编号从 1 重来）。
+
+中断与重启保证：
+
+- 重建成功前不写任何注册表文件（含半成品 `.tmp`，启动时发现的残留 `.tmp` 会被删除），
+  因此重建中断（进程被杀/断电）后，扫到一半的内存清单随之消失，**不会被误当成完整注册表**；
+- 再次启动仍从损坏/缺失状态重新全量扫描，期间依旧可以先按需取单盘；
+- 假定重建期间没有外部进程改动副本目录，启动时对 `copy-*.raw` 做一次快照作为扫描全集。
+
+`/demo` 值班控制台顶部新增“注册表状态”面板：重建中自动轮询进度、解释 503，
+并提供“直接按副本号取盘”输入框，可在整库列表不可用时直接查详情、读区间、下载。
+
+### 重建演练（真实 HTTP 实测脚本）
+
+```bash
+# 自动：造 3 份副本 -> 损坏注册表并制造扫描卡住窗口 -> 验证取盘/503
+#       -> 扫描途中 SIGKILL 模拟中断 -> 重启验证单盘可取、完整清单恢复后编号接续
+bash scripts/run_rebuild_demo.sh
+```
+
+---
+
+## 4. 主备 GPT 裁决规则（核心）
 
 服务对母盘的主表（LBA1 头 + LBA2..33 数组）与备份表（尾部 32 扇区数组 + 末扇区头）
 分别做：签名/版本/结构约束检查 → 头 CRC32（CRC 字段清零、覆盖 92 字节）→
@@ -112,21 +159,23 @@ GPT GUID 在磁盘上是混合端序（Data1/2/3 小端），本项目用 `uuid.
 
 ---
 
-## 4. API 一览
+## 5. API 一览
 
 | 方法与路径 | 作用 |
 | --- | --- |
-| `GET /healthz` | 健康检查 + 母盘双表状态 + 副本数 |
+| `GET /healthz` | 健康检查 + 母盘双表状态 + 副本数 + 注册表重建状态（`registry.state`/进度） |
 | `GET /api/v1/master` | 母盘体检、主备摘要、裁决结论、分区与偏移 |
-| `POST /api/v1/copies` |  Body `{"count": 2}` 生成一批副本（201 返回全部元数据） |
-| `GET /api/v1/copies` | 副本清单 |
-| `GET /api/v1/copies/{n}` | 副本 #n 完整元数据（新 GUID、SHA256、来源表） |
-| `GET /api/v1/copies/{n}/partitions` | 副本分区表（含各 GUID 字段字节偏移） |
-| `GET /api/v1/copies/{n}/verify` | 重新解析副本，核验主备 CRC32 与一致性 |
-| `GET /api/v1/copies/{n}/range?offset=0&length=512` | 分段读取原始字节（`application/octet-stream`），带 `Content-Range`、`X-SHA256` |
-| `GET /api/v1/copies/{n}/download` | 整盘 RAW 下载（`attachment`，原生支持 `Range` → 206） |
+| `POST /api/v1/copies` |  Body `{"count": 2}` 生成一批副本（201 返回全部元数据）；注册表重建中返回 503 |
+| `GET /api/v1/copies` | 副本清单；注册表重建中返回 503 `REGISTRY_REBUILDING` |
+| `GET /api/v1/copies/{n}` | 副本 #n 完整元数据（新 GUID、SHA256、来源表）；重建中按需单盘扫描，立即可用 |
+| `GET /api/v1/copies/{n}/partitions` | 副本分区表（含各 GUID 字段字节偏移）；重建中同样按需可取 |
+| `GET /api/v1/copies/{n}/verify` | 重新解析副本，核验主备 CRC32 与一致性；重建中同样按需可取 |
+| `GET /api/v1/copies/{n}/range?offset=0&length=512` | 分段读取原始字节（`application/octet-stream`），带 `Content-Range`、`X-SHA256`；重建中同样按需可取 |
+| `GET /api/v1/copies/{n}/download` | 整盘 RAW 下载（`attachment`，原生支持 `Range` → 206）；重建中同样按需可取 |
 
 错误响应统一为 `{"detail": {"code": "...", "message": "...", ...}}`。
+注册表重建中的 503 额外携带 `state`、`rebuild_scanned`、`rebuild_total` 进度与 `Retry-After: 1` 响应头；
+文件存在但 GPT 无法解析的副本号返回 404 `COPY_UNREADABLE` 并说明原因。
 
 ### /docs 演示手顺（curl 版）
 
@@ -171,7 +220,7 @@ COPY_STORE_DIR=/tmp/gpt-fixtures/store-bad \
 
 ---
 
-## 5. 目录结构
+## 6. 目录结构
 
 ```
 /workspace
@@ -179,25 +228,29 @@ COPY_STORE_DIR=/tmp/gpt-fixtures/store-bad \
 │   ├── gpt.py            # GPT 常量/CRC32/GUID 端序/解析校验/裁决/MBR+头+数组构建/定点写入
 │   ├── sample.py         # 确定性 32MiB 演示样盘生成（3 分区 + 内容标记）
 │   ├── copies.py         # 新 GUID 方案、流式整盘拷贝、GPT 重建、副本自检/SHA256
-│   ├── store.py          # 副本落盘 + registry.json（含损坏后按文件扫描恢复）
-│   ├── config.py          # 环境变量配置
-│   ├── main.py           # FastAPI 路由、本地 /docs、/demo、异常与状态码
+│   ├── store.py          # 副本落盘 + registry.json 状态机（ready/rebuilding/failed）、后台逐盘重建、按需单盘扫描
+│   ├── config.py          # 环境变量配置（含 REBUILD_SCAN_DELAY）
+│   ├── main.py           # FastAPI 路由、本地 /docs、/demo、异常与状态码（重建期 503/404 门禁）
 │   └── static/
-│       ├── demo.html     # 值班控制台（无依赖原生 JS）
+│       ├── demo.html     # 值班控制台（无依赖原生 JS，含注册表状态面板与按号取盘）
 │       └── swagger/      # 本地化 Swagger UI 资源（离线 /docs）
 ├── scripts/
 │   ├── make_sample_master.py  # 生成样盘 CLI（Docker 构建也调用）
 │   ├── make_fixtures.py       # 构造坏主表/双坏/不一致夹具
-│   └── run_live_check.sh      # 一键起 4 个真实 uvicorn 并跑 HTTP 实测
+│   ├── run_live_check.sh      # 一键起 4 个真实 uvicorn 并跑 HTTP 实测（91 项）
+│   └── run_rebuild_demo.sh    # 注册表重建演练：扫描卡住取盘 + 中断重启名额/编号实测
 ├── tests/
 │   ├── test_gpt_core.py  # 核心/裁决/重建单测（15 项）
 │   ├── test_api.py       # TestClient API 测试（11 项）
-│   └── e2e_http.py       # 对运行中服务的 91 项真实 HTTP 检查
+│   ├── test_rebuild.py   # 注册表重建/按需取盘/中断重启/名额编号测试（12 项）
+│   ├── e2e_http.py       # 对运行中服务的 91 项真实 HTTP 检查
+│   └── e2e_rebuild.py    # 重建窗口与恢复的 16 项真实 HTTP 检查
 ├── data/
 │   └── sample-master.raw      # 随服务交付的演示母盘（32 MiB，sha256 见交付报告）
 ├── docs/
-│   ├── pytest-output.txt       # 26 项测试通过的原始记录
+│   ├── pytest-output.txt       # 38 项测试通过的原始记录
 │   ├── live-check-output.txt   # 91 项真实 HTTP 实测原始记录
+│   ├── rebuild-demo-output.txt # 重建演练（16 项 HTTP + 中断重启）原始记录
 │   └── DELIVERY_REPORT.md      # 实现说明 / 实测结果 / 余项
 ├── Dockerfile
 ├── docker-compose.yml
@@ -208,15 +261,18 @@ COPY_STORE_DIR=/tmp/gpt-fixtures/store-bad \
 
 ---
 
-## 6. 测试与自检
+## 7. 测试与自检
 
 ```bash
-# 单元 + API 测试（测试依赖见 requirements-dev.txt：pytest、httpx）
+# 单元 + API 测试（测试依赖见 requirements-dev.txt：pytest、httpx、PyYAML）
 python3 -m pip install -r requirements-dev.txt
 python3 -m pytest tests/ -q
 
 # 真实 uvicorn 多实例端到端（自动生成夹具、起停 4 个服务、91 项断言）
 bash scripts/run_live_check.sh
+
+# 注册表重建端到端（扫描卡住取盘、503 门禁、SIGKILL 中断重启、名额与编号接续）
+bash scripts/run_rebuild_demo.sh
 ```
 
 最近一次交付环境的实测结果与关键数值见 [`docs/DELIVERY_REPORT.md`](docs/DELIVERY_REPORT.md)。

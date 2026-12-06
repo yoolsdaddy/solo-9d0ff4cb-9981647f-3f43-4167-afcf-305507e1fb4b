@@ -5,10 +5,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if ! python3 -c 'import fastapi, uvicorn' 2>/dev/null; then
-  SITE="/tmp/pyhome/.local/lib/python3.11/site-packages"
+  SITE="/tmp/pyhome"
+  [ -d "/tmp/pyhome/.local/lib/python3.11/site-packages" ] && SITE="/tmp/pyhome/.local/lib/python3.11/site-packages"
   if [ -d "$SITE" ]; then
     export PYTHONPATH="$SITE${PYTHONPATH:+:$PYTHONPATH}"
-    export HOME="/tmp/pyhome"
+    export HOME="${HOME:-/tmp/pyhome}"
   fi
 fi
 

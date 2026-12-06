@@ -23,7 +23,7 @@ from . import copies as copies_mod
 from . import gpt
 from .config import Settings, settings as default_settings
 from .sample import build_sample_master
-from .store import CopyStore
+from .store import CopyStore, CopyUnreadableError
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -33,7 +33,7 @@ class CreateCopiesRequest(BaseModel):
     note: str | None = Field(default=None, max_length=200, description="可选备注，仅记录在本次批次响应中")
 
 
-def create_app(cfg: Settings | None = None) -> FastAPI:
+def create_app(cfg: Settings | None = None, store: CopyStore | None = None) -> FastAPI:
     cfg = cfg or default_settings
 
     @asynccontextmanager
@@ -54,7 +54,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             "分区类型/位置/名称/内容保留。\n\n"
             "读取方式：`/api/v1/copies/{n}/range` 按字节范围分段读取（用于按副本号核对 PARTUUID）；"
             "`/api/v1/copies/{n}/download` 下载整盘 RAW（支持 HTTP Range）。"
-            "两种方式的重叠字节一致。"
+            "两种方式的重叠字节一致。\n\n"
+            "注册表灾备：registry.json 丢失/无法解析时，服务后台逐盘重建完整注册表；"
+            "重建期间按副本号查详情、读区间、下载可按需单盘扫描立即响应，"
+            "整库列表与批量生成返回 503，直到完整注册表原子保存成功。"
         ),
         lifespan=lifespan,
         docs_url=None,  # 使用本地 Swagger 资源自定义 /docs
@@ -67,7 +70,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         ],
     )
 
-    store = CopyStore(cfg.copy_store_dir)
+    if store is None:
+        store = CopyStore(cfg.copy_store_dir, per_scan_delay=cfg.rebuild_scan_delay)
     app.state.settings = cfg
     app.state.store = store
 
@@ -88,16 +92,54 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         return gpt.inspect_path(cfg.master_raw_path)
 
     def require_copy(copy_no: int):
-        rec = store.get(copy_no)
+        """按副本号取记录；注册表重建期间按需只扫描请求的这一块盘。"""
+        try:
+            rec = store.get_or_scan(copy_no)
+        except CopyUnreadableError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "code": "COPY_UNREADABLE",
+                    "message": exc.reason,
+                    "copy_no": copy_no,
+                    "path": str(exc.path),
+                },
+            ) from exc
         if rec is None:
             raise HTTPException(
                 status_code=404,
                 detail={
                     "code": "COPY_NOT_FOUND",
-                    "message": f"不存在编号为 {copy_no} 的副本；当前共有 {store.count()} 份副本",
+                    "message": (
+                        f"不存在编号为 {copy_no} 的副本；"
+                        + (
+                            "注册表正在重建，请确认副本号与文件名 copy-NNNN.raw"
+                            if not store.is_ready()
+                            else f"当前共有 {store.count()} 份副本"
+                        )
+                    ),
                 },
             )
         return rec
+
+    def require_registry_ready() -> None:
+        """整库列表/批量生成的门禁：完整注册表原子保存前一律 503。"""
+        if not store.is_ready():
+            progress = store.rebuild_progress()
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "REGISTRY_REBUILDING",
+                    "message": (
+                        "registry.json 丢失或无法解析，正在后台按盘重建；"
+                        "完整注册表保存成功前，整库列表与批量生成暂不可用，"
+                        "按副本号查详情/读区间/下载可正常使用"
+                    ),
+                    **progress,
+                    "retry_after_seconds": 1,
+                },
+                headers={"Retry-After": "1"},
+            )
 
     # ------------------------------------------------------------------ meta
 
@@ -112,6 +154,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             "master_exists": master_exists,
             "copy_store_dir": str(cfg.copy_store_dir),
             "copy_count": store.count(),
+            "registry": store.rebuild_progress(),
             "constraints": {
                 "sector_size": gpt.SECTOR_SIZE,
                 "max_partition_entries": gpt.MAX_PARTITION_ENTRIES,
@@ -192,9 +235,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         "/api/v1/copies",
         status_code=201,
         tags=["copies"],
-        summary="从母盘生成一批副本（每份独立磁盘/分区 GUID）",
+        summary="从母盘生成一批副本（每份独立磁盘/分区 GUID；注册表重建中返回 503）",
     )
     async def create_copies(body: CreateCopiesRequest):
+        # 名额与下一个副本号必须基于完整清单：注册表重建保存成功前返回 503
+        require_registry_ready()
         if body.count > cfg.max_batch:
             raise HTTPException(
                 status_code=400,
@@ -238,8 +283,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             "copies": [r.to_dict() for r in records],
         }
 
-    @app.get("/api/v1/copies", tags=["copies"], summary="列出全部副本")
+    @app.get("/api/v1/copies", tags=["copies"], summary="列出全部副本（注册表重建中返回 503）")
     async def list_copies():
+        require_registry_ready()
         records = await run_in_threadpool(store.list_records)
         return {"count": len(records), "copies": [r.to_dict() for r in records]}
 

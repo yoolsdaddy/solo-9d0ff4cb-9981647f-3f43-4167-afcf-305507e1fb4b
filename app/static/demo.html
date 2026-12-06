@@ -62,6 +62,24 @@
 </header>
 <main>
   <section class="panel">
+    <h2>⓵ 注册表状态（registry.json 丢失/损坏时后台逐盘重建）</h2>
+    <div class="row">
+      <button onclick="loadHealth()">刷新注册表状态</button>
+      <span id="registryState" class="muted">尚未加载。</span>
+    </div>
+    <div id="registryBanner"></div>
+    <div class="row muted">
+      重建期间：整库列表/批量生成返回 503；仍可在下方输入副本号直接查详情、读区间或下载（按需只扫请求的盘）。
+    </div>
+    <div class="row">
+      直接按副本号取盘
+      <input id="directNo" type="number" min="1" value="1" style="width:100px">
+      <button onclick="loadDirectCopy()">取该副本</button>
+      <span id="directResult" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>① 母盘体检与主备裁决（本地只读 RAW）</h2>
     <div class="row">
       <button onclick="loadMaster()">刷新母盘状态</button>
@@ -134,8 +152,63 @@ function gptBytesToUuid(b){
 async function api(path, opts){ const r = await fetch(path, opts); let j=null;
   try{ j = await r.json(); }catch(e){}
   if(!r.ok){ const msg = j?.detail?.message || j?.detail || r.statusText;
-    const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg)); err.payload=j; throw err; }
+    const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg)); err.payload=j; err.status=r.status; throw err; }
   return j; }
+
+let registryReady = true;
+let healthTimer = null;
+
+function renderRegistry(h){
+  const rg = h.registry || {};
+  registryReady = rg.ready === true;
+  $('registryState').textContent =
+    `状态=${rg.state} · 进度=${rg.rebuild_scanned ?? 0}/${rg.rebuild_total ?? 0} · 已知副本=${h.copy_count}`;
+  if(rg.state === 'rebuilding'){
+    $('registryBanner').innerHTML =
+      `<div class="banner warn"><b>注册表重建中（${rg.rebuild_scanned}/${rg.rebuild_total}）</b>\n` +
+      `完整注册表保存成功前，整库列表与批量生成暂不可用（HTTP 503 REGISTRY_REBUILDING）；\n` +
+      `按副本号查详情、读区间、下载可按需单盘扫描，立即响应。</div>`;
+  } else if(rg.state === 'failed'){
+    $('registryBanner').innerHTML =
+      `<div class="banner bad"><b>后台重建中断：${esc(rg.rebuild_error||'未知错误')}</b>\n单盘按需取数仍可用；整库操作保持 503，请重启服务重新扫描。</div>`;
+  } else {
+    $('registryBanner').innerHTML =
+      `<div class="banner ok"><b>注册表完整可用（ready）</b> · 共 ${h.copy_count} 份副本，列表/生成/读取全部正常。</div>`;
+  }
+}
+
+async function loadHealth(){
+  try{
+    const h = await api('/healthz');
+    renderRegistry(h);
+    // 重建期间自动轮询，恢复后自动刷新清单
+    if(!registryReady){
+      clearTimeout(healthTimer);
+      healthTimer = setTimeout(loadHealth, 1000);
+    }
+    return h;
+  }catch(e){ $('registryBanner').innerHTML = `<div class="banner bad">健康检查失败：${esc(e.message)}</div>`; }
+}
+
+async function loadDirectCopy(){
+  const no = parseInt($('directNo').value, 10);
+  if(!(no >= 1)){ $('directResult').textContent = '副本号不合法'; return; }
+  try{
+    const c = await api(`/api/v1/copies/${no}`);
+    $('directResult').innerHTML =
+      `<span class="oktxt">可取 ✓</span> 副本 #${c.copy_no} · 磁盘 GUID <span class="mono">${esc(c.disk_guid)}</span> · 模式 ${esc(c.mode)}`;
+    // 直接把该副本放入下方选择器，便于继续读区间/下载/校验
+    if(!copies.find(x => x.copy_no === c.copy_no)){ copies.push(c); }
+    const sel = $('copyNo');
+    if(!Array.from(sel.options).some(o => o.value === String(no))){
+      sel.insertAdjacentHTML('beforeend', `<option value="${no}">副本 #${no}（按需扫描，${c.size_bytes} B）</option>`);
+    }
+    sel.value = String(no); onCopyChange();
+  }catch(e){
+    const code = e.payload?.detail?.code || e.status;
+    $('directResult').innerHTML = `<span class="badtxt">${esc(code)}</span>：${esc(e.message)}`;
+  }
+}
 
 async function loadMaster(){
   try{
@@ -170,11 +243,33 @@ async function createCopies(){
     $('createResult').innerHTML = `<div class="banner ok">批次 ${esc(d.batch_id)} 已生成 ${d.count} 份副本。${esc(d.source_adjudication.message)}</div>`;
     toast(`已生成 ${d.count} 份副本`);
     await loadCopies();
-  }catch(e){ $('createResult').innerHTML = `<div class="banner bad">生成被拒绝：${esc(e.message)}</div>`; toast('生成失败',false); }
+  }catch(e){
+    if(e.status === 503 && e.payload?.detail?.code === 'REGISTRY_REBUILDING'){
+      const d = e.payload.detail;
+      $('createResult').innerHTML = `<div class="banner warn"><b>503 注册表重建中（${d.rebuild_scanned}/${d.rebuild_total}）</b>\n${esc(d.message)}</div>`;
+      loadHealth();
+    } else {
+      $('createResult').innerHTML = `<div class="banner bad">生成被拒绝：${esc(e.message)}</div>`;
+    }
+    toast('生成未执行', false);
+  }
 }
 
 async function loadCopies(){
-  const d = await api('/api/v1/copies'); copies = d.copies;
+  try{
+    const d = await api('/api/v1/copies'); copies = d.copies;
+  }catch(e){
+    if(e.status === 503 && e.payload?.detail?.code === 'REGISTRY_REBUILDING'){
+      const d2 = e.payload.detail;
+      $('copyList').innerHTML =
+        `<div class="banner warn"><b>503 REGISTRY_REBUILDING</b>：注册表重建中（${d2.rebuild_scanned}/${d2.rebuild_total}），\n` +
+        `完整清单暂不可用。可用顶部“直接按副本号取盘”查询单盘，重建完成后本页自动刷新。</div>`;
+      loadHealth();
+      return;
+    }
+    $('copyList').innerHTML = `<div class="banner bad">副本列表加载失败：${esc(e.message)}</div>`;
+    return;
+  }
   const sel = $('copyNo'); const cur = sel.value;
   sel.innerHTML = copies.map(c=>`<option value="${c.copy_no}">副本 #${c.copy_no}（${c.size_bytes} B）</option>`).join('');
   if(copies.length){ sel.value = cur || copies[0].copy_no; }
@@ -252,7 +347,7 @@ async function verifyCopy(){
   }catch(e){ $('verifyResult').innerHTML=`<div class="banner bad">校验失败：${esc(e.message)}</div>`; }
 }
 
-loadMaster(); loadCopies();
+loadHealth(); loadMaster(); loadCopies();
 </script>
 </body>
 </html>

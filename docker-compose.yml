@@ -15,6 +15,9 @@ services:
       MAX_RANGE_BYTES: "67108864"
       MAX_BATCH: "16"
       MAX_TOTAL_COPIES: "100"
+      # registry.json 丢失/损坏后，后台逐盘重建时每盘扫描前的固定秒数（仅用于演示重建窗口）。
+      # 生产保持 "0"；演示“扫描卡住也能取单盘”时可改为 "2"，再删除 data/copies/registry.json 重启。
+      REBUILD_SCAN_DELAY: "0"
     volumes:
       # 仓库内 data/ 含 sample-master.raw；副本写入 data/copies/，重启不丢
       - ./data:/app/data

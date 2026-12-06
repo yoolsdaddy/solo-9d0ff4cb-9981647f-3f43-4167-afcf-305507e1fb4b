@@ -13,8 +13,11 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${WORKDIR:-/tmp/gpt-dr-live}"
 PY="${PYTHON:-python3}"
 
-# 本机无系统级 fastapi 时，复用 get-pip 安装到 /tmp/pyhome 的用户站点
-SITE="/tmp/pyhome/.local/lib/python3.11/site-packages"
+# 本机无系统级 fastapi 时，复用 get-pip 安装到 /tmp/pyhome 的包目录
+SITE="/tmp/pyhome"
+if [ -d "/tmp/pyhome/.local/lib/python3.11/site-packages" ]; then
+  SITE="/tmp/pyhome/.local/lib/python3.11/site-packages"
+fi
 if [ -d "$SITE" ]; then
   export PYTHONPATH="$SITE${PYTHONPATH:+:$PYTHONPATH}"
   export HOME="${HOME:-/tmp/pyhome}"

@@ -3,39 +3,51 @@ platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0 -- /usr/bin/python3
 cachedir: .pytest_cache
 rootdir: /workspace
 plugins: anyio-4.16.0
-collecting ... collected 26 items
+collecting ... collected 38 items
 
-tests/test_api.py::test_health_and_docs PASSED                           [  3%]
-tests/test_api.py::test_master_adjudication PASSED                       [  7%]
-tests/test_api.py::test_create_two_copies_and_metadata PASSED            [ 11%]
-tests/test_api.py::test_range_read_guid_matches_metadata_and_download_overlap PASSED [ 15%]
-tests/test_api.py::test_range_validation_errors PASSED                   [ 19%]
-tests/test_api.py::test_verify_endpoint PASSED                           [ 23%]
-tests/test_api.py::test_count_limit PASSED                               [ 26%]
-tests/test_api.py::test_bad_primary_http_recovery PASSED                 [ 30%]
-tests/test_api.py::test_both_bad_http_refused PASSED                     [ 34%]
-tests/test_api.py::test_inconsistent_http_refused PASSED                 [ 38%]
-tests/test_api.py::test_missing_master_503 PASSED                        [ 42%]
-tests/test_gpt_core.py::test_crc32_known_vector PASSED                   [ 46%]
-tests/test_gpt_core.py::test_fixed_constraints PASSED                    [ 50%]
-tests/test_gpt_core.py::test_gpt_guid_mixed_endian_roundtrip PASSED      [ 53%]
-tests/test_gpt_core.py::test_protective_mbr_layout PASSED                [ 57%]
-tests/test_gpt_core.py::test_bad_disk_size_rejected PASSED               [ 61%]
-tests/test_gpt_core.py::test_sample_master_valid_and_consistent PASSED   [ 65%]
-tests/test_gpt_core.py::test_header_crc_independently_recomputed PASSED  [ 69%]
-tests/test_gpt_core.py::test_copy_gets_independent_guids_and_preserves_content PASSED [ 73%]
-tests/test_gpt_core.py::test_seeded_guid_factory_is_deterministic PASSED [ 76%]
-tests/test_gpt_core.py::test_streaming_file_copy_and_verify PASSED       [ 80%]
-tests/test_gpt_core.py::test_bad_primary_header_rebuild_from_backup PASSED [ 84%]
-tests/test_gpt_core.py::test_bad_primary_entries_rebuild_from_backup PASSED [ 88%]
-tests/test_gpt_core.py::test_both_tables_bad_refused PASSED              [ 92%]
-tests/test_gpt_core.py::test_both_valid_but_inconsistent_refused PASSED  [ 96%]
-tests/test_gpt_core.py::test_fixture_manifest_expected PASSED            [100%]
+tests/test_api.py::test_health_and_docs PASSED                           [  2%]
+tests/test_api.py::test_master_adjudication PASSED                       [  5%]
+tests/test_api.py::test_create_two_copies_and_metadata PASSED            [  7%]
+tests/test_api.py::test_range_read_guid_matches_metadata_and_download_overlap PASSED [ 10%]
+tests/test_api.py::test_range_validation_errors PASSED                   [ 13%]
+tests/test_api.py::test_verify_endpoint PASSED                           [ 15%]
+tests/test_api.py::test_count_limit PASSED                               [ 18%]
+tests/test_api.py::test_bad_primary_http_recovery PASSED                 [ 21%]
+tests/test_api.py::test_both_bad_http_refused PASSED                     [ 23%]
+tests/test_api.py::test_inconsistent_http_refused PASSED                 [ 26%]
+tests/test_api.py::test_missing_master_503 PASSED                        [ 28%]
+tests/test_gpt_core.py::test_crc32_known_vector PASSED                   [ 31%]
+tests/test_gpt_core.py::test_fixed_constraints PASSED                    [ 34%]
+tests/test_gpt_core.py::test_gpt_guid_mixed_endian_roundtrip PASSED      [ 36%]
+tests/test_gpt_core.py::test_protective_mbr_layout PASSED                [ 39%]
+tests/test_gpt_core.py::test_bad_disk_size_rejected PASSED               [ 42%]
+tests/test_gpt_core.py::test_sample_master_valid_and_consistent PASSED   [ 44%]
+tests/test_gpt_core.py::test_header_crc_independently_recomputed PASSED  [ 47%]
+tests/test_gpt_core.py::test_copy_gets_independent_guids_and_preserves_content PASSED [ 50%]
+tests/test_gpt_core.py::test_seeded_guid_factory_is_deterministic PASSED [ 52%]
+tests/test_gpt_core.py::test_streaming_file_copy_and_verify PASSED       [ 55%]
+tests/test_gpt_core.py::test_bad_primary_header_rebuild_from_backup PASSED [ 57%]
+tests/test_gpt_core.py::test_bad_primary_entries_rebuild_from_backup PASSED [ 60%]
+tests/test_gpt_core.py::test_both_tables_bad_refused PASSED              [ 63%]
+tests/test_gpt_core.py::test_both_valid_but_inconsistent_refused PASSED  [ 65%]
+tests/test_gpt_core.py::test_fixture_manifest_expected PASSED            [ 68%]
+tests/test_rebuild.py::test_empty_store_starts_ready_and_can_generate PASSED [ 71%]
+tests/test_rebuild.py::test_valid_registry_loads_without_scan PASSED     [ 73%]
+tests/test_rebuild.py::test_corrupt_registry_triggers_background_rebuild_and_recovers PASSED [ 76%]
+tests/test_rebuild.py::test_missing_registry_triggers_rebuild PASSED     [ 78%]
+tests/test_rebuild.py::test_stale_tmp_registry_is_removed_and_not_used PASSED [ 81%]
+tests/test_rebuild.py::test_on_demand_single_copy_works_while_scan_stuck PASSED [ 84%]
+tests/test_rebuild.py::test_on_demand_result_is_reused_by_background_scan PASSED [ 86%]
+tests/test_rebuild.py::test_interrupted_rebuild_restart_keeps_single_disk_access_and_renumbers PASSED [ 89%]
+tests/test_rebuild.py::test_failed_worker_keeps_on_demand_access_and_blocks_list PASSED [ 92%]
+tests/test_rebuild.py::test_quota_and_next_no_derive_from_full_registry_after_rebuild PASSED [ 94%]
+tests/test_rebuild.py::test_unreadable_copy_returns_404_with_reason PASSED [ 97%]
+tests/test_rebuild.py::test_healthz_exposes_registry_state PASSED        [100%]
 
 =============================== warnings summary ===============================
-../tmp/pyhome/.local/lib/python3.11/site-packages/fastapi/testclient.py:1
-  /tmp/pyhome/.local/lib/python3.11/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+../tmp/pyhome/fastapi/testclient.py:1
+  /tmp/pyhome/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
     from starlette.testclient import TestClient as TestClient  # noqa
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 26 passed, 1 warning in 9.27s =========================
+======================== 38 passed, 1 warning in 21.34s ========================

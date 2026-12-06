@@ -19,6 +19,7 @@ class Settings:
     max_range_bytes: int
     max_batch: int
     max_total_copies: int
+    rebuild_scan_delay: float
     host: str
     port: int
 
@@ -33,6 +34,9 @@ class Settings:
             max_range_bytes=int(os.environ.get("MAX_RANGE_BYTES", str(64 * 1024 * 1024))),
             max_batch=int(os.environ.get("MAX_BATCH", "16")),
             max_total_copies=int(os.environ.get("MAX_TOTAL_COPIES", "100")),
+            # 注册表丢失/损坏后，后台逐盘扫描每盘前的固定秒数（0=尽快），
+            # 仅用于演示/实测重建窗口；生产保持 0。
+            rebuild_scan_delay=float(os.environ.get("REBUILD_SCAN_DELAY", "0")),
             host=os.environ.get("HOST", "0.0.0.0"),
             port=int(os.environ.get("PORT", "8000")),
         )

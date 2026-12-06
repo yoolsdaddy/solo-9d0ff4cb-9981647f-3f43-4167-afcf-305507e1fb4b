@@ -12,6 +12,7 @@ from app import gpt
 from app.config import Settings
 from app.main import create_app
 from app.sample import build_sample_master
+from app.store import CopyStore
 from scripts.make_fixtures import create_fixtures
 
 
@@ -23,10 +24,14 @@ def make_client(tmp_path: Path, master: Path, store: Path, **over) -> TestClient
         max_range_bytes=64 * 1024 * 1024,
         max_batch=over.get("max_batch", 16),
         max_total_copies=100,
+        rebuild_scan_delay=over.get("rebuild_scan_delay", 0.0),
         host="127.0.0.1",
         port=0,
     )
-    app = create_app(cfg)
+    app = create_app(
+        cfg,
+        store=CopyStore(store, scan_hook=over.get("scan_hook")) if over.get("scan_hook") else None,
+    )
     client = TestClient(app)
     client.__enter__()
     return client
@@ -261,6 +266,7 @@ def test_missing_master_503(tmp_path):
         master_explicit=True,
         copy_store_dir=tmp_path / "store",
         max_range_bytes=1024, max_batch=4, max_total_copies=10,
+        rebuild_scan_delay=0.0,
         host="x", port=0,
     )
     client = TestClient(create_app(cfg))

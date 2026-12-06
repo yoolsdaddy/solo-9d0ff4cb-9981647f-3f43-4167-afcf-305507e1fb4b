@@ -23,35 +23,35 @@ server :18083 healthy
   [PASS] A2 样盘含 3 个分区（含中文名） — 灾备主数据,DR-LOG-01,归档副本
   [PASS] A3 POST /copies count=2 返回 201 — HTTP 201
   [PASS] A4 副本号为 1、2
-  [PASS] A5 两份副本磁盘 GUID 相互独立 — #1=D04FD8E8-BC1F-49DC-8CEC-706A3EA08D08 / #2=8E3A26C6-44C6-4DDB-9B1B-03479AA72493
+  [PASS] A5 两份副本磁盘 GUID 相互独立 — #1=96A29057-F7D0-48D8-8247-9E163BD0E17A / #2=0797B56B-8782-42C0-8332-AF27AA293D98
   [PASS] A6 副本磁盘 GUID 均不同于母盘 — master=EC1F5926-84D2-5E91-BBB0-42CB1098B776
   [PASS] A7-#1 自检主备 CRC 全过且数组一致 — primary_crc_ok=True
-  [PASS] A8-#1 分段读取磁盘 GUID@568 与元数据一致（编号核对） — 读到 D04FD8E8-BC1F-49DC-8CEC-706A3EA08D08 / 元数据 D04FD8E8-BC1F-49DC-8CEC-706A3EA08D08
+  [PASS] A8-#1 分段读取磁盘 GUID@568 与元数据一致（编号核对） — 读到 96A29057-F7D0-48D8-8247-9E163BD0E17A / 元数据 96A29057-F7D0-48D8-8247-9E163BD0E17A
   [PASS] A8b-#1 range 响应头带 Content-Range/X-SHA256 — bytes 568-583/33554432
-  [PASS] A9-#1 slot0 分段读取 PARTUUID@1040 与元数据一致 — 灾备主数据: 7514FE25-9B9A-4B17-B9D4-ED4B159F80A1
+  [PASS] A9-#1 slot0 分段读取 PARTUUID@1040 与元数据一致 — 灾备主数据: E0FAD1B7-0016-4059-A0BE-A4B4B5494AE5
   [PASS] A9b-#1 slot0 类型 GUID 保留 — EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
   [PASS] A10-#1 灾备主数据 首扇区内容与母盘逐字节一致 — GPT-DR-SAMPLE/v1 | master=
   [PASS] A11-#1 灾备主数据 中部区间@1052928 与母盘一致
-  [PASS] A9-#1 slot1 分段读取 PARTUUID@1168 与元数据一致 — DR-LOG-01: 2822D3BB-3516-424B-B513-F29A996118C1
+  [PASS] A9-#1 slot1 分段读取 PARTUUID@1168 与元数据一致 — DR-LOG-01: F2D56221-E8C7-4207-99FA-4AF73A93541F
   [PASS] A9b-#1 slot1 类型 GUID 保留 — 0FC63DAF-8483-4772-8E79-3D69D8477DE4
   [PASS] A10-#1 DR-LOG-01 首扇区内容与母盘逐字节一致 — GPT-DR-SAMPLE/v1 | master=
   [PASS] A11-#1 DR-LOG-01 中部区间@12587264 与母盘一致
-  [PASS] A9-#1 slot2 分段读取 PARTUUID@1296 与元数据一致 — 归档副本: 12BEC80A-421F-4026-BC02-C24DA96EF471
+  [PASS] A9-#1 slot2 分段读取 PARTUUID@1296 与元数据一致 — 归档副本: A738ED62-EF61-433D-88DB-71F847767348
   [PASS] A9b-#1 slot2 类型 GUID 保留 — EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
   [PASS] A10-#1 归档副本 首扇区内容与母盘逐字节一致 — GPT-DR-SAMPLE/v1 | master=
   [PASS] A11-#1 归档副本 中部区间@20975872 与母盘一致
   [PASS] A7-#2 自检主备 CRC 全过且数组一致 — primary_crc_ok=True
-  [PASS] A8-#2 分段读取磁盘 GUID@568 与元数据一致（编号核对） — 读到 8E3A26C6-44C6-4DDB-9B1B-03479AA72493 / 元数据 8E3A26C6-44C6-4DDB-9B1B-03479AA72493
+  [PASS] A8-#2 分段读取磁盘 GUID@568 与元数据一致（编号核对） — 读到 0797B56B-8782-42C0-8332-AF27AA293D98 / 元数据 0797B56B-8782-42C0-8332-AF27AA293D98
   [PASS] A8b-#2 range 响应头带 Content-Range/X-SHA256 — bytes 568-583/33554432
-  [PASS] A9-#2 slot0 分段读取 PARTUUID@1040 与元数据一致 — 灾备主数据: 6E4A853C-AADA-4A2C-8D4B-4183B39BF41E
+  [PASS] A9-#2 slot0 分段读取 PARTUUID@1040 与元数据一致 — 灾备主数据: 08DDC4E7-6B68-4EBF-8C27-E95CAF9B6FEB
   [PASS] A9b-#2 slot0 类型 GUID 保留 — EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
   [PASS] A10-#2 灾备主数据 首扇区内容与母盘逐字节一致 — GPT-DR-SAMPLE/v1 | master=
   [PASS] A11-#2 灾备主数据 中部区间@1052928 与母盘一致
-  [PASS] A9-#2 slot1 分段读取 PARTUUID@1168 与元数据一致 — DR-LOG-01: BD4BA760-F526-4453-8D21-9578F444EA0F
+  [PASS] A9-#2 slot1 分段读取 PARTUUID@1168 与元数据一致 — DR-LOG-01: 0C5EC01B-3EA5-4CCC-B0FE-D55F66DA3F71
   [PASS] A9b-#2 slot1 类型 GUID 保留 — 0FC63DAF-8483-4772-8E79-3D69D8477DE4
   [PASS] A10-#2 DR-LOG-01 首扇区内容与母盘逐字节一致 — GPT-DR-SAMPLE/v1 | master=
   [PASS] A11-#2 DR-LOG-01 中部区间@12587264 与母盘一致
-  [PASS] A9-#2 slot2 分段读取 PARTUUID@1296 与元数据一致 — 归档副本: 33748586-BBBF-4E8F-98BD-82576CFCE831
+  [PASS] A9-#2 slot2 分段读取 PARTUUID@1296 与元数据一致 — 归档副本: DAB961DA-4327-43E6-94F5-D88CA6238765
   [PASS] A9b-#2 slot2 类型 GUID 保留 — EBD0A0A2-B9E5-4433-87C0-68B6B72699C7
   [PASS] A10-#2 归档副本 首扇区内容与母盘逐字节一致 — GPT-DR-SAMPLE/v1 | master=
   [PASS] A11-#2 归档副本 中部区间@20975872 与母盘一致
@@ -59,7 +59,7 @@ server :18083 healthy
   [PASS] A13 两份副本同一槽位 PARTUUID 分段读取互不相同
   [PASS] A14 两份副本磁盘 GUID 分段读取互不相同
   [PASS] A15-#1 整盘下载 200 且长度=镜像大小 — 33554432 vs 33554432
-  [PASS] A16-#1 整盘 SHA256 与注册表一致 — c601c2c5b296c497
+  [PASS] A16-#1 整盘 SHA256 与注册表一致 — a9cd30e982ef2041
   [PASS] A17-#1 下载字节与落盘文件一致
   [PASS] A18-#1 重叠一致 range[0,512) == 下载切片
   [PASS] A18-#1 重叠一致 range[568,584) == 下载切片
@@ -68,7 +68,7 @@ server :18083 healthy
   [PASS] A18-#1 重叠一致 range[20983865,20984198) == 下载切片
   [PASS] A19-#1 下载 Range 请求返回 206 且与 /range 同区间一致 — bytes 2048-4095/33554432
   [PASS] A15-#2 整盘下载 200 且长度=镜像大小 — 33554432 vs 33554432
-  [PASS] A16-#2 整盘 SHA256 与注册表一致 — 78f0d85216e786d4
+  [PASS] A16-#2 整盘 SHA256 与注册表一致 — b80737b991faee8c
   [PASS] A17-#2 下载字节与落盘文件一致
   [PASS] A18-#2 重叠一致 range[0,512) == 下载切片
   [PASS] A18-#2 重叠一致 range[568,584) == 下载切片
@@ -82,7 +82,7 @@ server :18083 healthy
   [PASS] B1 主表判定无效且原因为 HEADER_CRC_MISMATCH — 主表无效：primary GPT 头 CRC32 校验失败：存储 0x95420148，实算 0x7BB928A1（头部可能被损坏或篡改）
   [PASS] B2 备份表有效
   [PASS] B3 裁决为 generate / backup-only（用备份重建） — 仅备份 GPT 表有效（主表无效：primary GPT 头 CRC32 校验失败：存储 0x95420148，实算 0x7BB928A1（头部可能被损坏或篡改））；按规则以备份表重建主表，并重写主备
-  [PASS] B4 坏主表情况下仍成功生成两份副本 — HTTP 201 {"batch_id":"batch-f7aa17f8e03b","count":2,"note":null,"source_adjudication":{"decision":"generate","source_table":"backup","mode":"backup-only","message":"仅备份 GPT 表有效（主表无效：primary GPT 头 CRC32 校验失败：存储
+  [PASS] B4 坏主表情况下仍成功生成两份副本 — HTTP 201 {"batch_id":"batch-b10c867c98b0","count":2,"note":null,"source_adjudication":{"decision":"generate","source_table":"backup","mode":"backup-only","message":"仅备份 GPT 表有效（主表无效：primary GPT 头 CRC32 校验失败：存储
   [PASS] B5 副本编号 1、2 且来源标记为 backup
   [PASS] B6-#1 重建副本主备均有效、CRC 通过、数组一致 — []
   [PASS] B7-#1 新磁盘 GUID 分段读取与元数据一致
